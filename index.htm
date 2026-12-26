@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ghost — Suivi Abonnements</title>
+  <style>
+    :root {
+      --bg: #0d0f14;
+      --card: #161922;
+      --card-border: #252a38;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #e50914; /* Netflix Red */
+      --prime: #00a8e1;
+      --green: #10b981;
+      --orange: #f59e0b;
+      --red: #ef4444;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 16px; max-width: 680px; margin: 0 auto; padding-bottom: 80px; }
+
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    header h1 { font-size: 1.4rem; letter-spacing: 0.5px; }
+    header h1 span { color: var(--accent); }
+    .btn { background: var(--accent); color: white; border: none; padding: 10px 16px; border-radius: 10px; font-weight: 600; cursor: pointer; font-size: 0.9rem; }
+    .btn-ghost { background: var(--card); color: var(--text); border: 1px solid var(--card-border); }
+    .btn-sm { padding: 6px 10px; font-size: 0.8rem; border-radius: 8px; }
+    .btn-wa { background: #16a34a; color: white; }
+
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; }
+    .stat-card { background: var(--card); border: 1px solid var(--card-border); border-radius: 12px; padding: 12px; text-align: center; }
+    .stat-card .num { font-size: 1.4rem; font-weight: 700; margin-bottom: 2px; }
+    .stat-card .label { font-size: 0.75rem; color: var(--muted); }
+
+    .controls { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+    input, select {
+      width: 100%; background: var(--card); border: 1px solid var(--card-border);
+      color: var(--text); padding: 10px 12px; border-radius: 10px; font-size: 0.95rem;
+    }
+    .filters { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+    .chip {
+      background: var(--card); border: 1px solid var(--card-border); color: var(--muted);
+      padding: 6px 12px; border-radius: 20px; font-size: 0.8rem; white-space: nowrap; cursor: pointer;
+    }
+    .chip.active { background: var(--text); color: var(--bg); font-weight: 600; }
+
+    .list { display: flex; flex-direction: column; gap: 12px; }
+    .card {
+      background: var(--card); border: 1px solid var(--card-border); border-radius: 14px;
+      padding: 14px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .client-name { font-size: 1.05rem; font-weight: 700; }
+    .meta { font-size: 0.82rem; color: var(--muted); margin-top: 2px; }
+    .badge { padding: 4px 8px; border-radius: 6px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; }
+    .badge-ok { background: rgba(16,185,129,0.15); color: var(--green); }
+    .badge-warn { background: rgba(245,158,11,0.15); color: var(--orange); }
+    .badge-exp { background: rgba(239,68,68,0.15); color: var(--red); }
+
+    .service-tag { font-size: 0.72rem; font-weight: 700; padding: 2px 6px; border-radius: 4px; margin-right: 6px; }
+    .tag-netflix { background: rgba(229,9,20,0.2); color: #ff4d58; }
+    .tag-prime { background: rgba(0,168,225,0.2); color: #38bdf8; }
+
+    .card-actions { display: flex; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--card-border); padding-top: 10px; }
+
+    /* Modal */
+    .modal-bg {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75);
+      align-items: center; justify-content: center; padding: 16px; z-index: 100;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      background: var(--card); border: 1px solid var(--card-border); border-radius: 16px;
+      padding: 20px; width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .modal h2 { font-size: 1.15rem; margin-bottom: 4px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    label { font-size: 0.78rem; color: var(--muted); display: block; margin-bottom: 4px; }
+    .modal-btns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px; }
+    .backup-bar { display: flex; gap: 8px; justify-content: center; margin-top: 24px; }
+    .empty { text-align: center; color: var(--muted); padding: 40px 16px; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>👻 <span>GHOST</span> Tracker</h1>
+    <button class="btn" onclick="openModal()">+ Client</button>
+  </header>
+
+  <div class="stats">
+    <div class="stat-card">
+      <div class="num" id="statActive" style="color: var(--green);">0</div>
+      <div class="label">Actifs</div>
+    </div>
+    <div class="stat-card">
+      <div class="num" id="statWarn" style="color: var(--orange);">0</div>
+      <div class="label">≤ 3 jours</div>
+    </div>
+    <div class="stat-card">
+      <div class="num" id="statExp" style="color: var(--red);">0</div>
+      <div class="label">Expirés</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <input type="text" id="search" placeholder="Rechercher un client, compte ou numéro..." oninput="render()" />
+    <div class="filters">
+      <div class="chip active" onclick="setFilter('all', this)">Tous</div>
+      <div class="chip" onclick="setFilter('warn', this)">Bientôt expirés</div>
+      <div class="chip" onclick="setFilter('exp', this)">Expirés</div>
+      <div class="chip" onclick="setFilter('Netflix', this)">Netflix</div>
+      <div class="chip" onclick="setFilter('Prime Video', this)">Prime Video</div>
+    </div>
+  </div>
+
+  <div class="list" id="list"></div>
+
+  <div class="backup-bar">
+    <button class="btn btn-ghost btn-sm" onclick="exportData()">⬇ Sauvegarder (JSON)</button>
+    <button class="btn btn-ghost btn-sm" onclick="document.getElementById('importFile').click()">⬆ Importer</button>
+    <input type="file" id="importFile" accept=".json" style="display:none" onchange="importData(event)" />
+  </div>
+
+  <!-- Modal -->
+  <div class="modal-bg" id="modalBg">
+    <div class="modal">
+      <h2 id="modalTitle">Nouveau client</h2>
+      <input type="hidden" id="editId" />
+      <div>
+        <label>Nom du client</label>
+        <input type="text" id="fName" placeholder="Ex: Moussa Diop" />
+      </div>
+      <div class="row">
+        <div>
+          <label>Service</label>
+          <select id="fService">
+            <option value="Netflix">Netflix</option>
+            <option value="Prime Video">Prime Video</option>
+          </select>
+        </div>
+        <div>
+          <label>WhatsApp (avec 221)</label>
+          <input type="tel" id="fPhone" placeholder="221770000000" />
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label>Compte / Email</label>
+          <input type="text" id="fAccount" placeholder="compte1@..." />
+        </div>
+        <div>
+          <label>Profil / PIN</label>
+          <input type="text" id="fProfile" placeholder="Ex: Profil 2 (1234)" />
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label>Date de fin</label>
+          <input type="date" id="fEnd" />
+        </div>
+        <div>
+          <label>Montant (FCFA)</label>
+          <input type="number" id="fPrice" placeholder="2500" />
+        </div>
+      </div>
+      <div class="modal-btns">
+        <button class="btn btn-ghost" onclick="closeModal()">Annuler</button>
+        <button class="btn" onclick="saveClient()">Enregistrer</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const KEY = 'ghost_subs_v1';
+    let clients = JSON.parse(localStorage.getItem(KEY) || '[]');
+    let currentFilter = 'all';
+
+    function save() {
+      localStorage.setItem(KEY, JSON.stringify(clients));
+      render();
+    }
+
+    function daysLeft(dateStr) {
+      const today = new Date();
+      today.setHours(0,0,0,0);
+      const end = new Date(dateStr + 'T00:00:00');
+      return Math.round((end - today) / (1000 * 60 * 60 * 24));
+    }
+
+    function setFilter(f, el) {
+      currentFilter = f;
+      document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+      el.classList.add('active');
+      render();
+    }
+
+    function openModal(id = null) {
+      document.getElementById('modalBg').classList.add('open');
+      if (id) {
+        const c = clients.find(x => x.id === id);
+        document.getElementById('modalTitle').textContent = 'Modifier le client';
+        document.getElementById('editId').value = c.id;
+        document.getElementById('fName').value = c.name;
+        document.getElementById('fService').value = c.service;
+        document.getElementById('fPhone').value = c.phone;
+        document.getElementById('fAccount').value = c.account;
+        document.getElementById('fProfile').value = c.profile;
+        document.getElementById('fEnd').value = c.end;
+        document.getElementById('fPrice').value = c.price;
+      } else {
+        document.getElementById('modalTitle').textContent = 'Nouveau client';
+        document.getElementById('editId').value = '';
+        document.getElementById('fName').value = '';
+        document.getElementById('fPhone').value = '221';
+        document.getElementById('fAccount').value = '';
+        document.getElementById('fProfile').value = '';
+        document.getElementById('fPrice').value = '';
+        const nextMonth = new Date();
+        nextMonth.setMonth(nextMonth.getMonth() + 1);
+        document.getElementById('fEnd').value = nextMonth.toISOString().split('T')[0];
+      }
+    }
+
+    function closeModal() {
+      document.getElementById('modalBg').classList.remove('open');
+    }
+
+    function saveClient() {
+      const id = document.getElementById('editId').value;
+      const data = {
+        id: id || Date.now().toString(),
+        name: document.getElementById('fName').value.trim(),
+        service: document.getElementById('fService').value,
+        phone: document.getElementById('fPhone').value.replace(/\D/g, ''),
+        account: document.getElementById('fAccount').value.trim(),
+        profile: document.getElementById('fProfile').value.trim(),
+        end: document.getElementById('fEnd').value,
+        price: document.getElementById('fPrice').value.trim()
+      };
+      if (!data.name || !data.end) return alert('Le nom et la date de fin sont obligatoires.');
+      if (id) {
+        clients = clients.map(c => c.id === id ? data : c);
+      } else {
+        clients.push(data);
+      }
+      closeModal();
+      save();
+    }
+
+    function renewClient(id) {
+      clients = clients.map(c => {
+        if (c.id !== id) return c;
+        const base = daysLeft(c.end) > 0 ? new Date(c.end + 'T00:00:00') : new Date();
+        base.setMonth(base.getMonth() + 1);
+        return { ...c, end: base.toISOString().split('T')[0] };
+      });
+      save();
+    }
+
+    function deleteClient(id) {
+      if (confirm('Supprimer ce client ?')) {
+        clients = clients.filter(c => c.id !== id);
+        save();
+      }
+    }
+
+    function sendWhatsApp(c, dLeft) {
+      const msg = dLeft < 0
+        ? `Bonjour ${c.name}, votre abonnement ${c.service} chez Ghost est arrivé à expiration le ${c.end}. Faites-nous signe pour le renouveler !`
+        : `Bonjour ${c.name}, petit rappel : votre abonnement ${c.service} chez Ghost expire dans ${dLeft} jour(s) (le ${c.end}). Merci de nous contacter pour renouveler afin d'éviter toute coupure.`;
+      const url = `https://wa.me/${c.phone}?text=${encodeURIComponent(msg)}`;
+      window.open(url, '_blank');
+    }
+
+    function render() {
+      const q = document.getElementById('search').value.toLowerCase();
+      let activeCount = 0, warnCount = 0, expCount = 0;
+
+      clients.forEach(c => {
+        const d = daysLeft(c.end);
+        if (d < 0) expCount++;
+        else if (d <= 3) warnCount++;
+        else activeCount++;
+      });
+
+      document.getElementById('statActive').textContent = activeCount + warnCount;
+      document.getElementById('statWarn').textContent = warnCount;
+      document.getElementById('statExp').textContent = expCount;
+
+      const filtered = clients
+        .filter(c => {
+          const d = daysLeft(c.end);
+          if (currentFilter === 'warn' && !(d >= 0 && d <= 3)) return false;
+          if (currentFilter === 'exp' && d >= 0) return false;
+          if ((currentFilter === 'Netflix' || currentFilter === 'Prime Video') && c.service !== currentFilter) return false;
+          return `${c.name} ${c.account} ${c.phone} ${c.profile}`.toLowerCase().includes(q);
+        })
+        .sort((a, b) => new Date(a.end) - new Date(b.end));
+
+      const list = document.getElementById('list');
+      if (!filtered.length) {
+        list.innerHTML = `<div class="empty">Aucun abonnement trouvé. Clique sur <b>+ Client</b> pour commencer.</div>`;
+        return;
+      }
+
+      list.innerHTML = filtered.map(c => {
+        const d = daysLeft(c.end);
+        let badgeClass = 'badge-ok', badgeText = `J-${d}`;
+        if (d < 0) { badgeClass = 'badge-exp'; badgeText = `Expiré (${Math.abs(d)}j)`; }
+        else if (d === 0) { badgeClass = 'badge-warn'; badgeText = `Expire aujourd'hui`; }
+        else if (d <= 3) { badgeClass = 'badge-warn'; badgeText = `Dans ${d}j`; }
+
+        const tagClass = c.service === 'Netflix' ? 'tag-netflix' : 'tag-prime';
+        return `
+          <div class="card">
+            <div class="card-top">
+              <div>
+                <div class="client-name">${c.name}</div>
+                <div class="meta">
+                  <span class="service-tag ${tagClass}">${c.service}</span>
+                  ${c.account ? c.account + ' • ' : ''}${c.profile || ''}
+                </div>
+                <div class="meta">Fin : <b>${c.end}</b>${c.price ? ` • ${c.price} FCFA` : ''}</div>
+              </div>
+              <span class="badge ${badgeClass}">${badgeText}</span>
+            </div>
+            <div class="card-actions">
+              ${c.phone ? `<button class="btn btn-sm btn-wa" onclick='sendWhatsApp(${JSON.stringify(c)}, ${d})'>WhatsApp</button>` : ''}
+              <button class="btn btn-sm btn-ghost" onclick="renewClient('${c.id}')">+1 mois</button>
+              <button class="btn btn-sm btn-ghost" onclick="openModal('${c.id}')">Modifier</button>
+              <button class="btn btn-sm btn-ghost" style="color:var(--red)" onclick="deleteClient('${c.id}')">Suppr.</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function exportData() {
+      const blob = new Blob([JSON.stringify(clients, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `ghost-backup-${new Date().toISOString().split('T')[0]}.json`;
+      a.click();
+    }
+
+    function importData(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const data = JSON.parse(ev.target.result);
+          if (Array.isArray(data)) { clients = data; save(); }
+        } catch { alert('Fichier invalide.'); }
+      };
+      reader.readAsText(file);
+    }
+
+    render();
+  </script>
+</body>
+</html>
